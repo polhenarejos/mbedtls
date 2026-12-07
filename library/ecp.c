@@ -3920,11 +3920,13 @@ static int mbedtls_ecp_expand_ed25519(const mbedtls_mpi *d,
 {
     int ret = 0;
 
-    if (mbedtls_mpi_size(d) != 32) {
+    unsigned char key_buf[32], sha_buf[64];
+
+    /* MPI conversion drops high zero bytes from the little-endian seed. */
+    if (mbedtls_mpi_size(d) > sizeof(key_buf)) {
         return MBEDTLS_ERR_ECP_INVALID_KEY;
     }
 
-    unsigned char key_buf[32], sha_buf[64];
     MBEDTLS_MPI_CHK(mbedtls_mpi_write_binary_le(d, key_buf, sizeof(key_buf)));
 
     mbedtls_sha512(key_buf, sizeof(key_buf), sha_buf, 0);
@@ -3954,11 +3956,13 @@ static int mbedtls_ecp_expand_ed448(const mbedtls_mpi *d,
 {
     int ret = 0;
 
-    if (mbedtls_mpi_size(d) != 57) {
+    unsigned char key_buf[57], sha_buf[114];
+
+    /* MPI conversion drops high zero bytes from the little-endian seed. */
+    if (mbedtls_mpi_size(d) > sizeof(key_buf)) {
         return MBEDTLS_ERR_ECP_INVALID_KEY;
     }
 
-    unsigned char key_buf[57], sha_buf[114];
     MBEDTLS_MPI_CHK(mbedtls_mpi_write_binary_le(d, key_buf, sizeof(key_buf)));
 
     mbedtls_sha3(MBEDTLS_SHA3_SHAKE256, key_buf, sizeof(key_buf), sha_buf, 114);
@@ -4155,6 +4159,11 @@ int mbedtls_ecp_read_key(mbedtls_ecp_group_id grp_id, mbedtls_ecp_keypair *key,
 #endif
 #if defined(MBEDTLS_ECP_EDWARDS_ENABLED)
     if (mbedtls_ecp_get_type(&key->grp) == MBEDTLS_ECP_TYPE_EDWARDS) {
+        if ((grp_id == MBEDTLS_ECP_DP_ED25519 && buflen < ECP_ED25519_KEY_SIZE) ||
+            (grp_id == MBEDTLS_ECP_DP_ED448 && buflen < ECP_ED448_KEY_SIZE)) {
+            ret = MBEDTLS_ERR_ECP_INVALID_KEY;
+            goto cleanup;
+        }
         MBEDTLS_MPI_CHK(mbedtls_mpi_read_binary_le(&key->d, buf, buflen));
     }
 #endif
